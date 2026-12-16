@@ -15,11 +15,32 @@ export function MobileOrderBar({ orderChannels }: MobileOrderBarProps) {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    const updateVisibility = () => setIsVisible(window.scrollY > 520);
-    updateVisibility();
-    window.addEventListener("scroll", updateVisibility, { passive: true });
+    const mediaQuery = window.matchMedia?.("(max-width: 639px)");
+    const updateVisibility = () => {
+      if (mediaQuery && !mediaQuery.matches) {
+        setIsVisible(false);
+        return;
+      }
 
-    return () => window.removeEventListener("scroll", updateVisibility);
+      setIsVisible(window.scrollY > 520);
+    };
+
+    const bindScroll = () => {
+      updateVisibility();
+      if (!mediaQuery || mediaQuery.matches) {
+        window.addEventListener("scroll", updateVisibility, { passive: true });
+      } else {
+        window.removeEventListener("scroll", updateVisibility);
+      }
+    };
+
+    bindScroll();
+    mediaQuery?.addEventListener?.("change", bindScroll);
+
+    return () => {
+      window.removeEventListener("scroll", updateVisibility);
+      mediaQuery?.removeEventListener?.("change", bindScroll);
+    };
   }, []);
 
   return (
@@ -30,6 +51,7 @@ export function MobileOrderBar({ orderChannels }: MobileOrderBarProps) {
         isVisible && "pointer-events-auto translate-y-0 opacity-100"
       )}
       data-mobile-order-bar
+      data-visible={isVisible ? "true" : "false"}
     >
       {orderChannels.map((channel) => (
         <ChannelAction

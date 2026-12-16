@@ -20,6 +20,7 @@
 # production
 /build
 /dist
+/.vinext
 /.wrangler
 !/build/
 !/build/sites-vite-plugin.ts

@@ -42,6 +42,7 @@ export function SiteHeader() {
           "bg-[rgba(255,250,242,0.94)] text-[var(--buzz-ink)] shadow-[0_1px_0_var(--buzz-line)] backdrop-blur-md"
       )}
       data-header
+      data-solid={isSolid ? "true" : "false"}
     >
       <nav
         aria-label="Principal"
@@ -60,13 +61,17 @@ export function SiteHeader() {
         href="#top"
       >
         <span className="relative block h-[49px] w-[126px] sm:h-[67px] sm:w-[174px] lg:h-[75px] lg:w-[194px]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             alt="Buzz Café"
             className={cn(
               "absolute inset-0 h-full w-full object-contain",
               !isSolid && "drop-shadow-[0_2px_8px_rgba(255,250,242,0.48)]"
             )}
+            decoding="async"
+            height={190}
             src={`${ASSET_BASE_PATH}/brand-logo-header-transparent.webp`}
+            width={491}
           />
         </span>
       </a>
@@ -85,10 +90,14 @@ export function SiteHeader() {
             aria-hidden
             className="relative block size-5 shrink-0 overflow-hidden rounded-full ring-1 ring-white/60"
           >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               alt=""
               className="absolute inset-0 h-full w-full object-contain"
+              decoding="async"
+              height={20}
               src={`${ASSET_BASE_PATH}/whatsapp-logo.svg`}
+              width={20}
             />
           </span>
           WhatsApp

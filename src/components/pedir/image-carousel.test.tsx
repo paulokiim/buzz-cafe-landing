@@ -1,78 +1,143 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ImageCarousel } from "@/components/pedir/image-carousel";
 import { menuItems } from "@/lib/landing-data";
 
 describe("ImageCarousel", () => {
+  const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+  let scrollCalls: Array<{ element: Element; options: unknown }>;
+
   beforeEach(() => {
+    scrollCalls = [];
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
       configurable: true,
-      value: vi.fn(),
+      value: function (this: Element, options?: ScrollIntoViewOptions) {
+        scrollCalls.push({ element: this, options });
+      },
     });
   });
 
-  it("renders the menu images as a navigable carousel", async () => {
-    const user = userEvent.setup();
-
-    render(<ImageCarousel items={menuItems} />);
-
-    expect(
-      screen.getByRole("region", { name: "Itens do cardápio em destaque" })
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Imagem anterior" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Próxima imagem" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Mostrar Manhã Leve" }))
-      .toHaveAttribute("aria-current", "true");
-    expect(screen.getByRole("button", { name: "Mostrar Caramelo Jamon" }))
-      .not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("img", { name: menuItems[0].image.alt }))
-      .toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Próxima imagem" }));
-
-    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Imagem anterior" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Mostrar Caramelo Jamon" }))
-      .toHaveAttribute("aria-current", "true");
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: originalScrollIntoView,
+    });
   });
 
-  it("syncs controls with manual horizontal scrolling and dot clicks", async () => {
+  it("navigates forward, backward, and via dots scrolling the exact target slide lazily", async () => {
     const user = userEvent.setup();
 
     render(<ImageCarousel items={menuItems} />);
 
-    const track = screen.getByTestId("image-carousel-track");
-    const firstSlide = screen.getByTestId("image-carousel-slide-0");
-    const secondSlide = screen.getByTestId("image-carousel-slide-1");
-    const thirdSlide = screen.getByTestId("image-carousel-slide-2");
-    const fourthSlide = screen.getByTestId("image-carousel-slide-3");
-    const fifthSlide = screen.getByTestId("image-carousel-slide-4");
+    const images = screen.getAllByRole("img");
+    expect(images).toHaveLength(menuItems.length);
+    for (const img of images) {
+      expect(img).toHaveAttribute("loading", "lazy");
+    }
 
-    mockRect(track, { left: 0 });
-    mockRect(firstSlide, { left: -320 });
-    mockRect(secondSlide, { left: 0 });
-    mockRect(thirdSlide, { left: 320 });
-    mockRect(fourthSlide, { left: 640 });
-    mockRect(fifthSlide, { left: 960 });
+    const prevButton = screen.getByRole("button", { name: "Imagem anterior" });
+    const nextButton = screen.getByRole("button", { name: "Próxima imagem" });
+    expect(prevButton).toBeDisabled();
+    expect(nextButton).toBeEnabled();
 
-    fireEvent.scroll(track);
+    await user.click(nextButton);
+    expect(scrollCalls).toHaveLength(1);
+    expect(scrollCalls[0]?.element).toBe(
+      screen.getByTestId("image-carousel-slide-1")
+    );
+    expect(scrollCalls[0]?.options).toEqual({
+      behavior: "smooth",
+      block: "nearest",
+      inline: "start",
+    });
+    expect(
+      screen.getByRole("button", { name: "Mostrar Caramelo Jamon" })
+    ).toHaveAttribute("aria-current", "true");
+    expect(prevButton).toBeEnabled();
 
-    expect(screen.getByRole("button", { name: "Mostrar Caramelo Jamon" }))
-      .toHaveAttribute("aria-current", "true");
-    expect(screen.getByRole("button", { name: "Imagem anterior" }))
-      .toBeEnabled();
+    await user.click(prevButton);
+    expect(scrollCalls).toHaveLength(2);
+    expect(scrollCalls[1]?.element).toBe(
+      screen.getByTestId("image-carousel-slide-0")
+    );
+    expect(prevButton).toBeDisabled();
 
     await user.click(
       screen.getByRole("button", { name: "Mostrar Dupla Gelada" })
     );
+    expect(scrollCalls[2]?.element).toBe(
+      screen.getByTestId("image-carousel-slide-4")
+    );
+    expect(nextButton).toBeDisabled();
+  });
 
-    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Mostrar Dupla Gelada" }))
-      .toHaveAttribute("aria-current", "true");
-    expect(screen.getByRole("button", { name: "Próxima imagem" }))
-      .toBeDisabled();
+  it("syncs active slide via IntersectionObserver without reading layout on scroll", () => {
+    let observerCallback: IntersectionObserverCallback | undefined;
+
+    class MockIntersectionObserver implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = "";
+      readonly thresholds = [0.6];
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback;
+      }
+      disconnect = vi.fn();
+      observe = vi.fn();
+      takeRecords = () => [];
+      unobserve = vi.fn();
+    }
+
+    vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+
+    render(<ImageCarousel items={menuItems} />);
+
+    const thirdSlide = screen.getByTestId("image-carousel-slide-2");
+    act(() => {
+      observerCallback?.(
+        [
+          {
+            isIntersecting: true,
+            intersectionRatio: 0.9,
+            target: thirdSlide,
+          } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver
+      );
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Mostrar Matcha Crunch" })
+    ).toHaveAttribute("aria-current", "true");
+    expect(
+      screen.getByRole("button", { name: "Imagem anterior" })
+    ).toBeEnabled();
+  });
+
+  it("falls back to rAF-throttled scroll detection when IntersectionObserver is unavailable", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("IntersectionObserver", undefined);
+
+    render(<ImageCarousel items={menuItems} />);
+
+    const track = screen.getByTestId("image-carousel-track");
+    mockRect(track, { left: 0 });
+    mockRect(screen.getByTestId("image-carousel-slide-0"), { left: -320 });
+    mockRect(screen.getByTestId("image-carousel-slide-1"), { left: 0 });
+    mockRect(screen.getByTestId("image-carousel-slide-2"), { left: 320 });
+    mockRect(screen.getByTestId("image-carousel-slide-3"), { left: 640 });
+    mockRect(screen.getByTestId("image-carousel-slide-4"), { left: 960 });
+
+    fireEvent.scroll(track);
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Mostrar Caramelo Jamon" })
+    ).toHaveAttribute("aria-current", "true");
   });
 });
 

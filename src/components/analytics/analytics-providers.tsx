@@ -1,23 +1,30 @@
 import Script from "next/script";
 
 import {
-  analyticsConfig,
-  shouldLoadDirectGoogleTag,
-  shouldLoadDirectMetaPixel,
+  resolveAnalyticsConfig,
+  type AnalyticsEnv,
 } from "@/lib/analytics-config";
 
-export function AnalyticsProviders() {
+type AnalyticsProvidersProps = {
+  env?: AnalyticsEnv | undefined;
+};
+
+export function AnalyticsProviders({ env }: AnalyticsProvidersProps = {}) {
   const {
-    gaMeasurementId,
-    googleAdsConversionId,
-    googleTagManagerId,
-    metaPixelId,
-  } = analyticsConfig;
+    analyticsConfig: {
+      gaMeasurementId,
+      googleAdsConversionId,
+      googleTagManagerId,
+      metaPixelId,
+    },
+    shouldLoadDirectGoogleTag,
+    shouldLoadDirectMetaPixel,
+  } = env ? resolveAnalyticsConfig(env) : resolveAnalyticsConfig();
 
   return (
     <>
       {googleTagManagerId ? (
-        <Script id="buzz-google-tag-manager" strategy="afterInteractive">
+        <Script id="buzz-google-tag-manager" strategy="lazyOnload">
           {`
             window.dataLayer = window.dataLayer || [];
             (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
@@ -31,36 +38,35 @@ export function AnalyticsProviders() {
 
       {shouldLoadDirectGoogleTag ? (
         <>
+          <Script id="buzz-google-tag-init" strategy="afterInteractive">
+            {`
+              window.dataLayer = window.dataLayer || [];
+              window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+              window.gtag('js', new Date());
+              ${
+                gaMeasurementId
+                  ? `window.gtag('config', '${gaMeasurementId}', { send_page_view: true });`
+                  : ""
+              }
+              ${
+                googleAdsConversionId
+                  ? `window.gtag('config', '${googleAdsConversionId}');`
+                  : ""
+              }
+            `}
+          </Script>
           <Script
             id="buzz-google-tag-js"
             src={`https://www.googletagmanager.com/gtag/js?id=${
               gaMeasurementId ?? googleAdsConversionId
             }`}
-            strategy="afterInteractive"
+            strategy="lazyOnload"
           />
-          <Script id="buzz-google-tag-init" strategy="afterInteractive">
-            {`
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){window.dataLayer.push(arguments);}
-              window.gtag = gtag;
-              gtag('js', new Date());
-              ${
-                gaMeasurementId
-                  ? `gtag('config', '${gaMeasurementId}', { send_page_view: true });`
-                  : ""
-              }
-              ${
-                googleAdsConversionId
-                  ? `gtag('config', '${googleAdsConversionId}');`
-                  : ""
-              }
-            `}
-          </Script>
         </>
       ) : null}
 
       {shouldLoadDirectMetaPixel ? (
-        <Script id="buzz-meta-pixel" strategy="afterInteractive">
+        <Script id="buzz-meta-pixel" strategy="lazyOnload">
           {`
             !function(f,b,e,v,n,t,s)
             {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
@@ -79,8 +85,11 @@ export function AnalyticsProviders() {
   );
 }
 
-export function AnalyticsNoScript() {
-  const { googleTagManagerId, metaPixelId } = analyticsConfig;
+export function AnalyticsNoScript({ env }: AnalyticsProvidersProps = {}) {
+  const {
+    analyticsConfig: { googleTagManagerId, metaPixelId },
+    shouldLoadDirectMetaPixel,
+  } = env ? resolveAnalyticsConfig(env) : resolveAnalyticsConfig();
 
   return (
     <>

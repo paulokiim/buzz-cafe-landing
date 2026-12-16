@@ -3,25 +3,36 @@ function cleanEnvValue(value: string | undefined): string | undefined {
   return trimmed || undefined;
 }
 
-export const analyticsConfig = {
-  googleTagManagerId: cleanEnvValue(
-    process.env.NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID
-  ),
-  gaMeasurementId: cleanEnvValue(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID),
-  googleAdsConversionId: cleanEnvValue(
-    process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID
-  ),
-  googleAdsConversionLabel: cleanEnvValue(
-    process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_LABEL
-  ),
-  metaPixelId: cleanEnvValue(process.env.NEXT_PUBLIC_META_PIXEL_ID),
-} as const;
+export type AnalyticsEnv = Record<string, string | undefined>;
 
-export const shouldLoadDirectGoogleTag =
-  !analyticsConfig.googleTagManagerId &&
-  Boolean(
-    analyticsConfig.gaMeasurementId || analyticsConfig.googleAdsConversionId
-  );
+export function resolveAnalyticsConfig(env: AnalyticsEnv = process.env) {
+  const analyticsConfig = {
+    googleTagManagerId: cleanEnvValue(env.NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID),
+    gaMeasurementId: cleanEnvValue(env.NEXT_PUBLIC_GA_MEASUREMENT_ID),
+    googleAdsConversionId: cleanEnvValue(
+      env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID
+    ),
+    googleAdsConversionLabel: cleanEnvValue(
+      env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_LABEL
+    ),
+    metaPixelId: cleanEnvValue(env.NEXT_PUBLIC_META_PIXEL_ID),
+  } as const;
 
-export const shouldLoadDirectMetaPixel =
-  !analyticsConfig.googleTagManagerId && Boolean(analyticsConfig.metaPixelId);
+  return {
+    analyticsConfig,
+    shouldLoadDirectGoogleTag:
+      !analyticsConfig.googleTagManagerId &&
+      Boolean(
+        analyticsConfig.gaMeasurementId || analyticsConfig.googleAdsConversionId
+      ),
+    shouldLoadDirectMetaPixel:
+      !analyticsConfig.googleTagManagerId && Boolean(analyticsConfig.metaPixelId),
+  };
+}
+
+const resolved = resolveAnalyticsConfig();
+
+export const analyticsConfig = resolved.analyticsConfig;
+export const shouldLoadDirectGoogleTag = resolved.shouldLoadDirectGoogleTag;
+export const shouldLoadDirectMetaPixel = resolved.shouldLoadDirectMetaPixel;
+

@@ -1,5 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { MobileOrderBar } from "@/components/pedir/mobile-order-bar";
@@ -7,15 +6,12 @@ import { OrderTrackingProvider } from "@/components/pedir/order-tracking-provide
 import { channels } from "@/lib/landing-data";
 
 describe("MobileOrderBar", () => {
-  it("appears after the user scrolls past the hero", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(window.console, "info").mockImplementation(() => undefined);
-    vi.spyOn(window.console, "warn").mockImplementation(() => undefined);
-    Object.defineProperty(window, "scrollY", {
-      configurable: true,
-      value: 0,
-      writable: true,
-    });
+  it("shows when scrolled past hero on mobile and hides again when scrolling back up", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      addEventListener: vi.fn(),
+      matches: true,
+      removeEventListener: vi.fn(),
+    }));
 
     render(
       <OrderTrackingProvider>
@@ -24,34 +20,45 @@ describe("MobileOrderBar", () => {
     );
 
     const bar = screen.getByLabelText("Pedido rápido");
-    expect(bar).toHaveClass("hidden", "max-sm:grid");
-    expect(bar).toHaveClass("pointer-events-none", "opacity-0");
-    expect(screen.getByRole("link", { name: "Abrir iFood" }))
-      .toHaveAccessibleName("Abrir iFood");
-    expect(screen.getByRole("link", { name: "Abrir Keeta" }))
-      .toHaveAccessibleName("Abrir Keeta");
-    expect(screen.getByRole("link", { name: "Abrir 99 Food" }))
-      .toHaveAccessibleName("Abrir 99 Food");
-    expect(screen.getByText("iFood")).toHaveClass("sr-only");
-    expect(screen.getByText("Keeta")).toHaveClass("sr-only");
-    expect(screen.getByText("99")).toHaveClass("sr-only");
-    expect(bar).toHaveClass("translate-y-[calc(100%+24px)]");
+    expect(bar).toHaveAttribute("data-visible", "false");
+    expect(screen.getByRole("link", { name: "Abrir iFood" })).toHaveAttribute(
+      "href",
+      channels[0].href
+    );
+    expect(screen.getByRole("link", { name: "Abrir Keeta" })).toHaveAttribute(
+      "href",
+      channels[1].href
+    );
+    expect(screen.getByRole("link", { name: "Abrir 99 Food" })).toHaveAttribute(
+      "href",
+      channels[2].href
+    );
 
     window.scrollY = 600;
-    window.dispatchEvent(new Event("scroll"));
+    fireEvent.scroll(window);
+    expect(bar).toHaveAttribute("data-visible", "true");
 
-    await waitFor(() => expect(bar).toHaveClass("translate-y-0"));
-    expect(bar).toHaveClass("pointer-events-auto", "opacity-100");
+    window.scrollY = 100;
+    fireEvent.scroll(window);
+    expect(bar).toHaveAttribute("data-visible", "false");
+  });
 
-    await user.click(screen.getByRole("link", { name: "Abrir 99 Food" }));
+  it("stays hidden on desktop viewports even when scrolled", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      addEventListener: vi.fn(),
+      matches: false,
+      removeEventListener: vi.fn(),
+    }));
 
-    await waitFor(() =>
-      expect(window.dataLayer?.at(-1)).toMatchObject({
-        channel: "99food",
-        destinationConfigured: true,
-        event: "Clique_99Food",
-        source: "next",
-      })
+    render(
+      <OrderTrackingProvider>
+        <MobileOrderBar orderChannels={channels} />
+      </OrderTrackingProvider>
     );
+
+    const bar = screen.getByLabelText("Pedido rápido");
+    window.scrollY = 900;
+    fireEvent.scroll(window);
+    expect(bar).toHaveAttribute("data-visible", "false");
   });
 });

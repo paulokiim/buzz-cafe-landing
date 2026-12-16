@@ -1,53 +1,65 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+
+import { resolveAnalyticsConfig } from "@/lib/analytics-config";
 
 describe("analytics config", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  });
+  it("trims configured analytics ids and normalizes whitespace-only values to undefined", () => {
+    const resolved = resolveAnalyticsConfig({
+      NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID: " GTM-ABC123 ",
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: "   ",
+      NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: "",
+      NEXT_PUBLIC_META_PIXEL_ID: " 123456789 ",
+    });
 
-  it("trims configured analytics ids", async () => {
-    vi.stubEnv("NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID", " GTM-ABC123 ");
-    vi.stubEnv("NEXT_PUBLIC_META_PIXEL_ID", " 123456789 ");
-    vi.resetModules();
-
-    const { analyticsConfig } = await import("@/lib/analytics-config");
-
-    expect(analyticsConfig).toMatchObject({
+    expect(resolved.analyticsConfig).toEqual({
+      gaMeasurementId: undefined,
+      googleAdsConversionId: undefined,
+      googleAdsConversionLabel: undefined,
       googleTagManagerId: "GTM-ABC123",
       metaPixelId: "123456789",
     });
   });
 
-  it("loads direct Google tag only when GTM is not configured", async () => {
-    vi.stubEnv("NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID", "GTM-ABC123");
-    vi.stubEnv("NEXT_PUBLIC_GA_MEASUREMENT_ID", "G-XYZ987");
-    vi.resetModules();
+  it("loads direct Google tag for GA4 or Google Ads only when GTM is not configured", () => {
+    expect(
+      resolveAnalyticsConfig({
+        NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID: "GTM-ABC123",
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-XYZ987",
+        NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: "AW-111222",
+      }).shouldLoadDirectGoogleTag
+    ).toBe(false);
 
-    const withGtm = await import("@/lib/analytics-config");
-    expect(withGtm.shouldLoadDirectGoogleTag).toBe(false);
+    expect(
+      resolveAnalyticsConfig({
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: "G-XYZ987",
+      }).shouldLoadDirectGoogleTag
+    ).toBe(true);
 
-    vi.unstubAllEnvs();
-    vi.stubEnv("NEXT_PUBLIC_GA_MEASUREMENT_ID", "G-XYZ987");
-    vi.resetModules();
+    expect(
+      resolveAnalyticsConfig({
+        NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: "AW-111222",
+      }).shouldLoadDirectGoogleTag
+    ).toBe(true);
 
-    const withoutGtm = await import("@/lib/analytics-config");
-    expect(withoutGtm.shouldLoadDirectGoogleTag).toBe(true);
+    expect(
+      resolveAnalyticsConfig({
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: "   ",
+      }).shouldLoadDirectGoogleTag
+    ).toBe(false);
   });
 
-  it("loads direct Meta Pixel only when GTM is not configured", async () => {
-    vi.stubEnv("NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID", "GTM-ABC123");
-    vi.stubEnv("NEXT_PUBLIC_META_PIXEL_ID", "123456789");
-    vi.resetModules();
+  it("loads direct Meta Pixel only when GTM is not configured", () => {
+    expect(
+      resolveAnalyticsConfig({
+        NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID: "GTM-ABC123",
+        NEXT_PUBLIC_META_PIXEL_ID: "123456789",
+      }).shouldLoadDirectMetaPixel
+    ).toBe(false);
 
-    const withGtm = await import("@/lib/analytics-config");
-    expect(withGtm.shouldLoadDirectMetaPixel).toBe(false);
-
-    vi.unstubAllEnvs();
-    vi.stubEnv("NEXT_PUBLIC_META_PIXEL_ID", "123456789");
-    vi.resetModules();
-
-    const withoutGtm = await import("@/lib/analytics-config");
-    expect(withoutGtm.shouldLoadDirectMetaPixel).toBe(true);
+    expect(
+      resolveAnalyticsConfig({
+        NEXT_PUBLIC_META_PIXEL_ID: "123456789",
+      }).shouldLoadDirectMetaPixel
+    ).toBe(true);
   });
 });

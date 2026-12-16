@@ -11,16 +11,32 @@ export default defineConfig({
     coverage: {
       exclude: [
         "src/app/layout.tsx",
-        "src/app/page.tsx",
         "src/components/ui/**",
         "src/test/**",
       ],
-      include: ["src/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}", "worker/**/*.ts"],
       provider: "v8",
       reporter: ["text", "lcov"],
     },
-    environment: "jsdom",
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
-    setupFiles: ["./src/test/setup.ts"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: ["src/**/*.test.ts", "worker/**/*.test.ts"],
+          exclude: ["src/lib/tracking.test.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          include: ["src/**/*.test.tsx", "src/lib/tracking.test.ts"],
+          setupFiles: ["./src/test/setup.ts"],
+        },
+      },
+    ],
   },
 });

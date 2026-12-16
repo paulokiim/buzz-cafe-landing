@@ -1,6 +1,7 @@
 const PRODUCTION_UPSTREAM_ORIGIN = "https://buzz-cafe-pdv.p12ulokr.chatgpt.site";
 const PUBLIC_ORIGIN = "https://www.buzzcafe.com.br";
-const UPSTREAM_TIMEOUT_MS = 30_000;
+const HTML_UPSTREAM_TIMEOUT_MS = 8_000;
+const PASSTHROUGH_UPSTREAM_TIMEOUT_MS = 6_000;
 const STOREFRONT_CSP = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -19,9 +20,10 @@ type ProxyMode = "html" | "passthrough";
 type ProxyPrefix = "/loja" | "/loja-assets" | "/media" | "/menu";
 
 type ProxyOptions = {
-  fetcher?: Fetcher;
+  fetcher?: Fetcher | undefined;
   mode: ProxyMode;
-  upstreamOrigin?: string;
+  timeoutMs?: number | undefined;
+  upstreamOrigin?: string | undefined;
 };
 
 const REQUEST_HEADERS = new Set(["accept", "accept-language", "if-modified-since", "if-none-match", "range", "user-agent"]);
@@ -57,7 +59,7 @@ function requestHeaders(request: Request, source: URL) {
   return headers;
 }
 
-function responseHeaders(response: Response, mode: ProxyMode) {
+function responseHeaders(response: Response, mode: ProxyMode, upstreamPath: string) {
   const headers = new Headers();
   for (const [name, value] of response.headers) {
     if (RESPONSE_HEADERS.has(name.toLowerCase())) headers.set(name, value);
@@ -65,6 +67,13 @@ function responseHeaders(response: Response, mode: ProxyMode) {
   if (mode === "html") {
     if (!headers.has("content-security-policy")) headers.set("content-security-policy", STOREFRONT_CSP);
     if (!headers.has("x-frame-options")) headers.set("x-frame-options", "DENY");
+  } else if (response.status === 200 && !headers.has("cache-control")) {
+    headers.set(
+      "cache-control",
+      upstreamPath.startsWith("/loja-assets/assets/")
+        ? "public, max-age=31536000, immutable"
+        : "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+    );
   }
   headers.set("x-content-type-options", "nosniff");
   return headers;
@@ -80,9 +89,20 @@ function failure(mode: ProxyMode) {
 export function canonicalStorefrontRequest(request: Request) {
   const source = new URL(request.url);
   if (isLocalHost(source.hostname) || source.hostname === "www.buzzcafe.com.br") return null;
-  if (source.hostname !== "buzzcafe.com.br") return new Response("Host inválido.", { status: 400 });
+  if (source.hostname !== "buzzcafe.com.br") {
+    return new Response("Host inválido.", {
+      headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },
+      status: 400,
+    });
+  }
   const target = new URL(source.pathname + source.search, PUBLIC_ORIGIN);
-  return Response.redirect(target, 308);
+  return new Response(null, {
+    headers: {
+      "cache-control": "public, max-age=3600, s-maxage=86400",
+      location: target.toString(),
+    },
+    status: 308,
+  });
 }
 
 export function publicProxyPath(prefix: ProxyPrefix, segments: string[]) {
@@ -104,8 +124,9 @@ export async function proxyPublicStoreRequest(request: Request, upstreamPath: st
   }
   const source = new URL(request.url);
   const target = new URL(upstreamPath, upstream);
-  target.search = source.search;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
+  if (options.mode === "html") target.search = source.search;
+  const timeoutMs = options.timeoutMs ?? (options.mode === "html" ? HTML_UPSTREAM_TIMEOUT_MS : PASSTHROUGH_UPSTREAM_TIMEOUT_MS);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]);
   try {
     const response = await (options.fetcher ?? fetch)(new Request(target, {
       headers: requestHeaders(request, source),
@@ -113,7 +134,7 @@ export async function proxyPublicStoreRequest(request: Request, upstreamPath: st
       redirect: "manual",
       signal,
     }));
-    const headers = responseHeaders(response, options.mode);
+    const headers = responseHeaders(response, options.mode, upstreamPath);
     const location = response.headers.get("location");
     if (location) {
       const resolved = new URL(location, upstream);
@@ -123,7 +144,11 @@ export async function proxyPublicStoreRequest(request: Request, upstreamPath: st
         headers.set("location", publicLocation.toString());
       }
     }
-    return new Response(request.method === "HEAD" ? null : response.body, { headers, status: response.status, statusText: response.statusText });
+    const isNullBody = request.method === "HEAD" || response.status === 204 || response.status === 205 || response.status === 304;
+    if (isNullBody) {
+      await response.body?.cancel().catch(() => undefined);
+    }
+    return new Response(isNullBody ? null : response.body, { headers, status: response.status, statusText: response.statusText });
   } catch {
     return failure(options.mode);
   }

@@ -1,7 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
-import Image from "next/image";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,9 +21,14 @@ type ImageCarouselProps = {
 export function ImageCarousel({ items }: ImageCarouselProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const rafRef = useRef<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
   const goToSlide = (index: number) => {
+    if (items.length === 0) {
+      return;
+    }
+
     const nextIndex = Math.max(0, Math.min(index, items.length - 1));
     setActiveIndex(nextIndex);
     slideRefs.current[nextIndex]?.scrollIntoView({
@@ -34,7 +38,7 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
     });
   };
 
-  const syncActiveSlide = () => {
+  const syncActiveSlideFromLayout = useCallback(() => {
     const track = trackRef.current;
 
     if (!track) {
@@ -61,6 +65,71 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
     if (closestIndex !== activeIndex) {
       setActiveIndex(closestIndex);
     }
+  }, [activeIndex]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+
+    if (!track || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestIndex: number | null = null;
+        let bestRatio = 0;
+
+        for (const entry of entries) {
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.6) {
+            continue;
+          }
+
+          const rawIndex = (entry.target as HTMLElement).dataset.slideIndex;
+          const index = rawIndex ? Number.parseInt(rawIndex, 10) : Number.NaN;
+
+          if (!Number.isNaN(index) && entry.intersectionRatio > bestRatio) {
+            bestRatio = entry.intersectionRatio;
+            bestIndex = index;
+          }
+        }
+
+        if (bestIndex !== null) {
+          setActiveIndex(bestIndex);
+        }
+      },
+      { root: track, threshold: 0.6 }
+    );
+
+    for (const slide of slideRefs.current) {
+      if (slide) {
+        observer.observe(slide);
+      }
+    }
+
+    return () => observer.disconnect();
+  }, [items.length]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const handleScroll = () => {
+    if (typeof IntersectionObserver !== "undefined") {
+      return;
+    }
+
+    if (rafRef.current !== null) {
+      return;
+    }
+
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      syncActiveSlideFromLayout();
+    });
   };
 
   return (
@@ -84,7 +153,7 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
         <Button
           aria-label="Próxima imagem"
           className="size-9 rounded-full border-[var(--buzz-line)] bg-[var(--buzz-card)] text-[var(--buzz-ink)] hover:bg-[var(--buzz-surface)]"
-          disabled={activeIndex === items.length - 1}
+          disabled={activeIndex >= items.length - 1}
           onClick={() => goToSlide(activeIndex + 1)}
           size="icon"
           type="button"
@@ -97,39 +166,54 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
       <div
         className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         data-testid="image-carousel-track"
-        onScroll={syncActiveSlide}
+        onScroll={handleScroll}
         ref={trackRef}
       >
-        {items.map((item, index) => (
-          <Card
-            className="buzz-carousel-card min-w-[82%] snap-start overflow-hidden rounded-[8px] border-[var(--buzz-line)] bg-[var(--buzz-card)] p-0 shadow-none sm:min-w-[52%] lg:min-w-[31%]"
-            data-testid={`image-carousel-slide-${index}`}
-            key={item.title}
-            ref={(node) => {
-              slideRefs.current[index] = node;
-            }}
-          >
-            <div className="relative aspect-[1.15/1] w-full overflow-hidden">
-              <Image
-                alt={item.image.alt}
-                className="object-cover"
-                fill
-                loading={index === 0 ? "eager" : "lazy"}
-                sizes="(min-width: 1024px) 31vw, (min-width: 640px) 52vw, 82vw"
-                src={item.image.src}
-                unoptimized
-              />
-            </div>
-            <div className="p-[18px]">
-              <h3 className="text-[1.08rem] leading-tight font-black tracking-[0]">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-[var(--buzz-muted)]">
-                {item.description}
-              </p>
-            </div>
-          </Card>
-        ))}
+        {items.map((item, index) => {
+          const mobileSrc = item.image.mobileSrc;
+          const imgSrcSet = mobileSrc
+            ? `${mobileSrc} 640w, ${item.image.src} ${item.image.width}w`
+            : undefined;
+
+          return (
+            <Card
+              className="buzz-carousel-card min-w-[82%] snap-start overflow-hidden rounded-[8px] border-[var(--buzz-line)] bg-[var(--buzz-card)] p-0 shadow-none sm:min-w-[52%] lg:min-w-[31%]"
+              data-slide-index={index}
+              data-testid={`image-carousel-slide-${index}`}
+              key={item.title}
+              ref={(node) => {
+                slideRefs.current[index] = node;
+              }}
+            >
+              <div className="relative aspect-[1.15/1] w-full overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  alt={item.image.alt}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  decoding="async"
+                  height={item.image.height}
+                  loading="lazy"
+                  sizes={
+                    imgSrcSet
+                      ? "(min-width: 1024px) 31vw, (min-width: 640px) 52vw, 82vw"
+                      : undefined
+                  }
+                  src={item.image.src}
+                  srcSet={imgSrcSet}
+                  width={item.image.width}
+                />
+              </div>
+              <div className="p-[18px]">
+                <h3 className="text-[1.08rem] leading-tight font-black tracking-[0]">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-[var(--buzz-muted)]">
+                  {item.description}
+                </p>
+              </div>
+            </Card>
+          );
+        })}
       </div>
 
       <div

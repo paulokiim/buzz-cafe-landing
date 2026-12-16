@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import robots from "@/app/robots";
-import sitemap from "@/app/sitemap";
+import robots, { dynamic as robotsDynamic } from "@/app/robots";
+import sitemap, { dynamic as sitemapDynamic } from "@/app/sitemap";
 
 describe("metadata routes", () => {
+  it("forces static generation for robots and sitemap", () => {
+    expect(robotsDynamic).toBe("force-static");
+    expect(sitemapDynamic).toBe("force-static");
+  });
+
   it("allows crawlers and points them to the canonical sitemap", () => {
     expect(robots()).toMatchObject({
       rules: {
@@ -15,18 +20,26 @@ describe("metadata routes", () => {
     });
   });
 
-  it("publishes the canonical landing page in the sitemap", () => {
+  it("publishes canonical routes and optimized WebP images in the sitemap", () => {
     expect(sitemap()).toEqual([
-      expect.objectContaining({
+      {
         url: "https://www.buzzcafe.com.br/",
+        lastModified: "2026-07-08",
         changeFrequency: "weekly",
         priority: 1,
-      }),
-      expect.objectContaining({
+        images: [
+          "https://www.buzzcafe.com.br/pedir-assets/hero-desktop.webp",
+          "https://www.buzzcafe.com.br/pedir-assets/combos/manha_leve.webp",
+          "https://www.buzzcafe.com.br/pedir-assets/combos/caramelo_jamon.webp",
+          "https://www.buzzcafe.com.br/pedir-assets/combos/matcha_crunch_single.webp",
+        ],
+      },
+      {
         url: "https://www.buzzcafe.com.br/loja",
+        lastModified: "2026-07-08",
         changeFrequency: "daily",
         priority: 0.9,
-      }),
+      },
     ]);
   });
 });

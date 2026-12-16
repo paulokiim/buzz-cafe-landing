@@ -20,21 +20,25 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 ## Loja pública
 
-`/loja` e `/loja/<slug>` redirecionam temporariamente para a vitrine hospedada
-no Sites em `https://pdv.buzzcafe.com.br/loja`, preservando os parâmetros da
-campanha. A landing não atua como proxy da API nem recebe credenciais do backend.
+`/loja` e `/loja/<slug>` atuam como proxy na mesma origem (`www.buzzcafe.com.br/loja`) para
+a vitrine hospedada no Sites do PDV (`buzz-pdv`), normalizando `/loja/loja-inicial` e o
+domínio raiz `buzzcafe.com.br` com `308` e preservando parâmetros de campanha. As rotas de
+suporte `/loja-assets/<caminho>`, `/media/<caminho>` e `/menu/<caminho>` fazem proxy
+somente dos recursos públicos permitidos com cache de borda e revalidação `304`, sem
+repassar cookies ou credenciais.
 
-As antigas rotas de proxy falham fechadas com `404` e `Cache-Control: no-store`:
+A antiga rota de API pública permanece fechada com `404` e `Cache-Control: no-store`:
 
 - `/api/public/<caminho>`
-- `/loja-assets/<caminho>`
-- `/media/<caminho>`
 
-Não há variável de ambiente da loja pública nesta aplicação. No rollout:
+O redirecionamento legado `/pedir` responde `308` para `/` preservando a query string (UTMs).
+Em ambiente de desenvolvimento não produtivo, `PDV_PUBLIC_UPSTREAM_ORIGIN` permite apontar
+para uma origem loopback `http://localhost` ou `http://127.0.0.1` quando a requisição
+também chega em loopback. No rollout:
 
 1. publique e homologue primeiro o frontend do PDV/Sites e o backend Render;
-2. confirme que `https://pdv.buzzcafe.com.br/loja` está saudável;
-3. somente então publique este redirecionamento na landing.
+2. confirme que a vitrine upstream está saudável;
+3. publique a landing no Sites a partir da `main`.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
