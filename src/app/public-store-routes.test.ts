@@ -336,4 +336,101 @@ describe("public storefront routes", () => {
     expect(await getRes.json()).toEqual({ error: "Rota pública indisponível." });
     expect(headRes.body).toBeNull();
   });
+
+  it("caps the edge cache of /menu and /media at 5 minutes but keeps no-store and private", async () => {
+    const upstreamCache = new Map<string, string>([
+      ["/media/long.webp", "public, max-age=86400, s-maxage=604800"],
+      ["/menu/long.png", "public, max-age=3600, s-maxage=86400"],
+      ["/media/secret.webp", "private, max-age=60"],
+      ["/menu/nostore.png", "no-store"],
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        return new Response("img", {
+          headers: {
+            "cache-control": upstreamCache.get(path) ?? "",
+            "content-type": "image/png",
+          },
+        });
+      })
+    );
+    const call = (
+      handler: typeof getPublicMedia,
+      prefix: string,
+      name: string
+    ) =>
+      handler(new Request(`https://www.buzzcafe.com.br/${prefix}/${name}`), {
+        params: Promise.resolve({ path: [name] }),
+      });
+
+    const [mediaLong, menuLong, mediaPrivate, menuNoStore] = await Promise.all([
+      call(getPublicMedia, "media", "long.webp"),
+      call(getMenuImage, "menu", "long.png"),
+      call(getPublicMedia, "media", "secret.webp"),
+      call(getMenuImage, "menu", "nostore.png"),
+    ]);
+
+    for (const response of [mediaLong, menuLong]) {
+      const cache = response.headers.get("cache-control") ?? "";
+      expect(cache).toContain("max-age=300");
+      expect(cache).toContain("s-maxage=300");
+      expect(cache).not.toContain("86400");
+      expect(cache).not.toContain("604800");
+    }
+    expect(mediaPrivate.headers.get("cache-control")).toBe("private, max-age=60");
+    expect(menuNoStore.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("serves the last good /loja HTML on timeout, network error and 5xx, and answers 502 for a path never fetched", async () => {
+    const html = "<html>Buzz good</html>";
+    const ok = () =>
+      new Response(html, {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    const upstream = vi.fn<(request: Request) => Promise<Response>>(
+      async () => ok()
+    );
+    vi.stubGlobal("fetch", upstream);
+
+    const first = await getStore(new Request("https://www.buzzcafe.com.br/loja"));
+    expect(first.status).toBe(200);
+    expect(first.headers.get("x-buzz-stale")).toBeNull();
+    expect(await first.text()).toBe(html);
+    // The last good copy is stored asynchronously after the response body is read.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const failures: Array<() => Promise<Response>> = [
+      async () => {
+        throw new DOMException("The operation timed out.", "TimeoutError");
+      },
+      async () => {
+        throw new TypeError("fetch failed");
+      },
+      async () => new Response("boom", { status: 500 }),
+      async () => new Response("bad gateway", { status: 502 }),
+      async () => new Response("unavailable", { status: 503 }),
+    ];
+    for (const failure of failures) {
+      upstream.mockImplementationOnce(failure);
+      const stale = await getStore(
+        new Request("https://www.buzzcafe.com.br/loja")
+      );
+      expect(stale.status).toBe(200);
+      expect(stale.headers.get("x-buzz-stale")).toBe("1");
+      expect(stale.headers.get("cache-control")).toBe("no-store");
+      expect(await stale.text()).toBe(html);
+    }
+
+    upstream.mockImplementationOnce(async () => {
+      throw new TypeError("fetch failed");
+    });
+    const never = await getStoreAlias(
+      new Request("https://www.buzzcafe.com.br/loja/unidade-nunca"),
+      { params: Promise.resolve({ storeSlug: "unidade-nunca" }) }
+    );
+    expect(never.status).toBe(502);
+    expect(never.headers.get("x-buzz-stale")).toBeNull();
+  });
 });
