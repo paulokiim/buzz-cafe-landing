@@ -32,6 +32,8 @@ type NetworkInformationLike = {
 };
 
 const AUTO_ADVANCE_MS = 3000;
+// Matches Tailwind `md`. Below it the 640 px variant is the only hero image a visitor downloads.
+export const HERO_LARGE_IMAGE_MEDIA = "(min-width: 768px)";
 const HERO_ACTION_LOGO: Pick<ImageAsset, "width" | "height"> = {
   width: 64,
   height: 28,
@@ -164,12 +166,12 @@ export function HeroCarousel({ actions, slides }: HeroCarouselProps) {
           }
 
           const isActive = index === safeActiveIndex;
-          const mobileSrc = slide.image.mobileSrc;
-          const imgSrc = saveData && mobileSrc ? mobileSrc : slide.image.src;
-          const imgSrcSet =
-            !saveData && mobileSrc
-              ? `${mobileSrc} 640w, ${slide.image.src} ${slide.image.width}w`
-              : undefined;
+          const { mobileSrc } = slide.image;
+          // The static HTML already names the file each viewport downloads, before React runs: the
+          // small variant by default, the large one only from the desktop width up. Nothing depends
+          // on navigator.connection, which is not available until hydration. After hydration Save-Data
+          // also drops the large source, so a desktop browser that turns it on stops asking for it.
+          const largeSource = mobileSrc && !saveData ? slide.image.src : undefined;
 
           return (
             <div
@@ -180,23 +182,29 @@ export function HeroCarousel({ actions, slides }: HeroCarouselProps) {
               )}
               key={slide.key}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                alt={slide.image.alt}
-                className={cn(
-                  "buzz-hero-carousel-image h-full w-full object-cover",
-                  isActive && canAnimate && "is-active"
-                )}
-                decoding={index === 0 ? "sync" : "async"}
-                fetchPriority={index === 0 ? "high" : "low"}
-                height={slide.image.height}
-                loading={isActive ? "eager" : "lazy"}
-                sizes={imgSrcSet ? "100vw" : undefined}
-                src={imgSrc}
-                srcSet={imgSrcSet}
-                style={{ objectPosition: slide.imagePosition }}
-                width={slide.image.width}
-              />
+              <picture>
+                {largeSource ? (
+                  <source
+                    media={HERO_LARGE_IMAGE_MEDIA}
+                    srcSet={largeSource}
+                    type="image/webp"
+                  />
+                ) : null}
+                <img
+                  alt={slide.image.alt}
+                  className={cn(
+                    "buzz-hero-carousel-image h-full w-full object-cover",
+                    isActive && canAnimate && "is-active"
+                  )}
+                  decoding={index === 0 ? "sync" : "async"}
+                  fetchPriority={index === 0 ? "high" : "low"}
+                  height={slide.image.height}
+                  loading={isActive ? "eager" : "lazy"}
+                  src={mobileSrc ?? slide.image.src}
+                  style={{ objectPosition: slide.imagePosition }}
+                  width={slide.image.width}
+                />
+              </picture>
             </div>
           );
         })}

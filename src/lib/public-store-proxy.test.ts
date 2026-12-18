@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  clearStaleStorefrontHtml,
+  PUBLIC_ASSET_CACHE_CONTROL,
   canonicalStorefrontRequest,
   proxyPublicStoreRequest,
   publicProxyPath,
 } from "./public-store-proxy";
 
-afterEach(() => {
+afterEach(async () => {
+  // Let a pending "remember this page" read land before the next test starts from an empty store.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  clearStaleStorefrontHtml();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -106,8 +111,93 @@ describe("public store edge proxy", () => {
       "https://buzz-cafe-pdv.p12ulokr.chatgpt.site/menu/combo.webp"
     );
     expect(menuAsset.headers.get("cache-control")).toBe(
-      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+      "public, max-age=300, s-maxage=300, stale-while-revalidate=60"
     );
+  });
+
+  it("caps a day-long upstream Cache-Control for same-name assets but keeps no-store and hashed bundles", async () => {
+    const dayLong = "public, max-age=86400, stale-while-revalidate=604800";
+    const serve = (path: string, cacheControl: string) =>
+      proxyPublicStoreRequest(new Request(`https://www.buzzcafe.com.br${path}`), path, {
+        fetcher: async () => new Response("x", { headers: { "cache-control": cacheControl, "content-type": "image/png" } }),
+        mode: "passthrough",
+      });
+
+    expect((await serve("/menu/iced_latte.png", dayLong)).headers.get("cache-control")).toBe(PUBLIC_ASSET_CACHE_CONTROL);
+    expect((await serve("/media/banner.png", dayLong)).headers.get("cache-control")).toBe(PUBLIC_ASSET_CACHE_CONTROL);
+    expect((await serve("/menu/private.png", "private, no-store")).headers.get("cache-control")).toBe("private, no-store");
+    expect((await serve("/loja-assets/assets/a-1.js", "public, max-age=31536000, immutable")).headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable"
+    );
+  });
+
+  it("waits up to 15 s for a cold upstream before giving up", async () => {
+    vi.useFakeTimers();
+    try {
+      let aborted = false;
+      const slow = (request: Request) =>
+        new Promise<Response>((resolve, reject) => {
+          request.signal.addEventListener("abort", () => {
+            aborted = true;
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+          setTimeout(() => resolve(new Response("<html>ok</html>", { headers: { "content-type": "text/html" } })), 12_000);
+        });
+      const pending = proxyPublicStoreRequest(new Request("https://www.buzzcafe.com.br/loja"), "/loja", { fetcher: slow, mode: "html" });
+      await vi.advanceTimersByTimeAsync(12_000);
+      const response = await pending;
+      expect(aborted).toBe(false);
+      expect(response.status).toBe(200);
+      await expect(response.text()).resolves.toBe("<html>ok</html>");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("serves the last good storefront HTML when the upstream times out, errors or returns 5xx", async () => {
+    const page = "<html>loja boa</html>";
+    const request = () => new Request("https://www.buzzcafe.com.br/loja?utm_source=ig");
+    const good = await proxyPublicStoreRequest(request(), "/loja", {
+      fetcher: async () => new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } }),
+      mode: "html",
+    });
+    expect(good.headers.get("x-buzz-stale")).toBeNull();
+    await good.text();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const hanging = (r: Request) =>
+      new Promise<Response>((_resolve, reject) => r.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
+    for (const fetcher of [
+      hanging,
+      async () => { throw new TypeError("network down"); },
+      async () => new Response("boom", { status: 503 }),
+    ]) {
+      const stale = await proxyPublicStoreRequest(request(), "/loja", { fetcher, mode: "html", timeoutMs: 10 });
+      expect(stale.status).toBe(200);
+      expect(stale.headers.get("x-buzz-stale")).toBe("1");
+      expect(stale.headers.get("cache-control")).toBe("no-store");
+      expect(stale.headers.get("content-type")).toContain("text/html");
+      await expect(stale.text()).resolves.toBe(page);
+    }
+
+    // A path never fetched successfully still fails closed with the 502 page.
+    const other = await proxyPublicStoreRequest(new Request("https://www.buzzcafe.com.br/loja/loja-centro"), "/loja/loja-centro", {
+      fetcher: async () => { throw new TypeError("network down"); },
+      mode: "html",
+    });
+    expect(other.status).toBe(502);
+  });
+
+  it("does not keep stale copies of assets", async () => {
+    await proxyPublicStoreRequest(new Request("https://www.buzzcafe.com.br/menu/a.png"), "/menu/a.png", {
+      fetcher: async () => new Response("png", { headers: { "content-type": "image/png" } }),
+      mode: "passthrough",
+    });
+    const failed = await proxyPublicStoreRequest(new Request("https://www.buzzcafe.com.br/menu/a.png"), "/menu/a.png", {
+      fetcher: async () => { throw new TypeError("down"); },
+      mode: "passthrough",
+    });
+    expect(failed.status).toBe(502);
   });
 
   it("permits loopback PDV_PUBLIC_UPSTREAM_ORIGIN only on local http in non-production", async () => {

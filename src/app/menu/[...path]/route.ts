@@ -1,7 +1,7 @@
-import { proxyPublicStoreRequest, publicProxyPath } from "@/lib/public-store-proxy";
+import { MISSING_ASSET_CACHE_CONTROL, proxyPublicStoreRequest, publicProxyPath } from "@/lib/public-store-proxy";
 
 const NOT_FOUND_HEADERS = {
-  "cache-control": "no-store",
+  "cache-control": MISSING_ASSET_CACHE_CONTROL,
   "content-type": "text/plain; charset=utf-8",
 };
 

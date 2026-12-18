@@ -261,7 +261,7 @@ describe("public storefront routes", () => {
     expect(asset502.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("rejects upstream HTML fallbacks with 404 no-store and cancels unused upstream streams", async () => {
+  it("rejects upstream HTML fallbacks with 404 (no-store, 30 s for menu photos) and cancels unused upstream streams", async () => {
     const assetStream = streamWithCancelSpy("text/html; charset=utf-8");
     const mediaStream = streamWithCancelSpy("text/html");
     const menuStream = streamWithCancelSpy("text/html");
@@ -290,10 +290,13 @@ describe("public storefront routes", () => {
       ),
     ]);
 
-    for (const response of [asset, media, menu]) {
+    for (const response of [asset, media]) {
       expect(response.status).toBe(404);
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
+    // A missing menu photo is remembered for 30 s so a broken link does not hit the upstream each time.
+    expect(menu.status).toBe(404);
+    expect(menu.headers.get("cache-control")).toBe("public, max-age=30, s-maxage=30");
     expect(assetStream.cancel).toHaveBeenCalledOnce();
     expect(mediaStream.cancel).toHaveBeenCalledOnce();
     expect(menuStream.cancel).toHaveBeenCalledOnce();

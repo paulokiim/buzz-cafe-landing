@@ -56,3 +56,10 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Testes
+
+- `pnpm test`: Vitest (unidade e componentes).
+- `pnpm test:e2e`: Playwright contra o build de produção (`vinext start`). Confere, em navegador mobile com
+  `Save-Data`, que a imagem grande do hero não é baixada no primeiro carregamento. Use
+  `E2E_CHROMIUM_EXECUTABLE_PATH` para apontar um Chromium já instalado.

@@ -13,7 +13,6 @@ type RevealProps = HTMLAttributes<HTMLElement> & {
 
 type RevealCallback = (entry: IntersectionObserverEntry) => void;
 
-let cachedObserverCtor: typeof IntersectionObserver | undefined;
 let sharedObserver: IntersectionObserver | null = null;
 let sharedCallbacks = new WeakMap<Element, RevealCallback>();
 
@@ -22,9 +21,7 @@ function getSharedRevealObserver(): IntersectionObserver | null {
     return null;
   }
 
-  if (!sharedObserver || cachedObserverCtor !== IntersectionObserver) {
-    cachedObserverCtor = IntersectionObserver;
-    sharedCallbacks = new WeakMap<Element, RevealCallback>();
+  if (!sharedObserver) {
     sharedObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -36,6 +33,13 @@ function getSharedRevealObserver(): IntersectionObserver | null {
   }
 
   return sharedObserver;
+}
+
+/** Drops the shared observer so a test that swaps the IntersectionObserver global starts clean. */
+export function resetRevealObserverForTests() {
+  sharedObserver?.disconnect();
+  sharedObserver = null;
+  sharedCallbacks = new WeakMap<Element, RevealCallback>();
 }
 
 export function Reveal({
@@ -62,6 +66,12 @@ export function Reveal({
       typeof IntersectionObserver === "undefined" ||
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     ) {
+      return;
+    }
+
+    // Already on screen: it stays visible at once instead of waiting for the observer's first callback.
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.88 && rect.bottom > 0) {
       return;
     }
 

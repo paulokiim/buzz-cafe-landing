@@ -1,11 +1,41 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Reveal } from "@/components/pedir/reveal";
+import { Reveal, resetRevealObserverForTests } from "@/components/pedir/reveal";
 
 describe("Reveal", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    resetRevealObserverForTests();
+  });
+
+  it("keeps an element that starts on screen visible without observing it", () => {
+    const observe = vi.fn();
+    class MockIntersectionObserver {
+      disconnect = vi.fn();
+      observe = observe;
+      takeRecords = () => [];
+      unobserve = vi.fn();
+    }
+    vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    rect.mockImplementation(function (this: HTMLElement) {
+      const onScreen = this.dataset.testid === "on-screen";
+      return { top: onScreen ? 100 : window.innerHeight + 400, bottom: onScreen ? 300 : window.innerHeight + 700 } as DOMRect;
+    });
+
+    render(
+      <>
+        <Reveal data-testid="on-screen">Na tela</Reveal>
+        <Reveal data-testid="below">Abaixo</Reveal>
+      </>
+    );
+
+    expect(screen.getByTestId("on-screen")).toHaveAttribute("data-reveal", "visible");
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(observe).toHaveBeenCalledWith(screen.getByTestId("below"));
+    vi.unstubAllGlobals();
   });
 
   it("shares one IntersectionObserver across instances and reveals below-the-fold elements on intersection", () => {
