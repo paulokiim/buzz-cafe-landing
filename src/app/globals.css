@@ -1,28 +1,11 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 @import "shadcn/tailwind.css";
-
-@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-heading: Georgia, "Times New Roman", serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -82,55 +65,8 @@
   --border: var(--buzz-line);
   --input: var(--buzz-line);
   --ring: var(--buzz-ink);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
   --radius: 0.5rem;
-  --sidebar: var(--buzz-paper);
-  --sidebar-foreground: var(--buzz-ink);
-  --sidebar-primary: var(--buzz-ink);
-  --sidebar-primary-foreground: var(--buzz-paper);
-  --sidebar-accent: var(--buzz-surface);
-  --sidebar-accent-foreground: var(--buzz-ink);
-  --sidebar-border: var(--buzz-line);
-  --sidebar-ring: var(--buzz-ink);
   color-scheme: light;
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {
@@ -163,15 +99,6 @@
 }
 
 @layer utilities {
-  .buzz-hero-media {
-    animation: buzz-hero-kenburns 18s ease-out both;
-    transform-origin: 56% 52%;
-  }
-
-  .buzz-hero-image {
-    animation: buzz-photo-breathe 9s ease-in-out infinite alternate;
-  }
-
   .buzz-hero-carousel-image {
     transform: scale(1.015);
     transition:
@@ -183,45 +110,8 @@
     animation: buzz-photo-breathe 8.5s ease-in-out infinite alternate;
   }
 
-  .buzz-hero-copy > * {
-    animation: buzz-fade-up 760ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
-
-  .buzz-hero-copy > *:nth-child(1) {
-    animation-delay: 120ms;
-  }
-
-  .buzz-hero-copy > *:nth-child(2) {
-    animation-delay: 210ms;
-  }
-
-  .buzz-hero-copy > *:nth-child(3) {
-    animation-delay: 320ms;
-  }
-
-  .buzz-hero-copy > *:nth-child(4) {
-    animation-delay: 440ms;
-  }
-
-  .buzz-hero-copy > *:nth-child(5) {
-    animation-delay: 560ms;
-  }
-
-  .buzz-hero-copy > *:nth-child(6) {
-    animation-delay: 660ms;
-  }
-
-  .buzz-proof-chip {
-    transition:
-      transform 220ms ease,
-      background-color 220ms ease,
-      border-color 220ms ease;
-  }
-
-  .buzz-proof-chip:hover {
-    transform: translateY(-2px);
-    border-color: rgba(32, 26, 23, 0.28);
-    background-color: rgba(255, 253, 249, 0.92);
+  .buzz-hero-title-swap {
+    animation: buzz-fade-up 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
   .buzz-action {
@@ -268,12 +158,12 @@
       opacity 760ms cubic-bezier(0.2, 0.8, 0.2, 1),
       transform 760ms cubic-bezier(0.2, 0.8, 0.2, 1);
     transition-delay: var(--reveal-delay, 0ms);
-    will-change: opacity, transform;
   }
 
   .buzz-reveal[data-reveal-ready="true"][data-reveal="hidden"] {
     opacity: 0;
     transform: translate3d(0, 28px, 0);
+    will-change: opacity, transform;
   }
 
   .buzz-reveal[data-reveal-ready="true"][data-reveal="hidden"][data-reveal-effect="slide-left"] {
@@ -302,29 +192,6 @@
     box-shadow: 0 22px 54px rgba(32, 26, 23, 0.11);
   }
 
-  .buzz-image-frame {
-    transform: translateZ(0);
-  }
-
-  .buzz-image-zoom {
-    transition: transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .buzz-image-frame:hover .buzz-image-zoom {
-    transform: scale(1.035);
-  }
-
-  .buzz-offer-row {
-    transition:
-      transform 220ms ease,
-      background-color 220ms ease;
-  }
-
-  .buzz-offer-row:hover {
-    transform: translateX(4px);
-    background-color: rgba(255, 253, 249, 0.92);
-  }
-
   .buzz-carousel-card {
     transition:
       transform 260ms ease,
@@ -345,10 +212,6 @@
   .buzz-carousel-card:hover img {
     transform: scale(1.045);
   }
-
-  .buzz-mobile-bar {
-    animation: buzz-mobile-rise 360ms ease both;
-  }
 }
 
 @keyframes buzz-fade-up {
@@ -362,30 +225,12 @@
   }
 }
 
-@keyframes buzz-hero-kenburns {
-  from {
-    transform: scale(1.025);
-  }
-  to {
-    transform: scale(1.055);
-  }
-}
-
 @keyframes buzz-photo-breathe {
   from {
     transform: scale(1.01);
   }
   to {
     transform: scale(1.035);
-  }
-}
-
-@keyframes buzz-mobile-rise {
-  from {
-    transform: translateY(10px);
-  }
-  to {
-    transform: translateY(0);
   }
 }
 

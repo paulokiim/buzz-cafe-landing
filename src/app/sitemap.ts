@@ -4,6 +4,8 @@ import { SITE_ORIGIN } from "@/lib/site-config";
 
 const LAST_MODIFIED = "2026-07-08";
 
+export const dynamic = "force-static";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
@@ -13,9 +15,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
       images: [
         `${SITE_ORIGIN}/pedir-assets/hero-desktop.webp`,
-        `${SITE_ORIGIN}/pedir-assets/combos/manha_leve.png`,
-        `${SITE_ORIGIN}/pedir-assets/combos/caramelo_jamon.png`,
-        `${SITE_ORIGIN}/pedir-assets/combos/matcha_crunch_single.png`,
+        `${SITE_ORIGIN}/pedir-assets/combos/manha_leve.webp`,
+        `${SITE_ORIGIN}/pedir-assets/combos/caramelo_jamon.webp`,
+        `${SITE_ORIGIN}/pedir-assets/combos/matcha_crunch_single.webp`,
       ],
     },
     {

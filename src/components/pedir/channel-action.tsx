@@ -45,10 +45,14 @@ export function ChannelAction({
         )}
         style={{ height: logo.height, width: logo.width }}
       >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           alt={logo.alt}
           className="absolute inset-0 h-full w-full object-contain"
+          decoding="async"
+          height={logo.height}
           src={logo.src}
+          width={logo.width}
         />
       </span>
       <span className={cn(iconOnly && "sr-only")}>{label}</span>

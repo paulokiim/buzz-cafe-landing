@@ -32,6 +32,7 @@ export type TrackingSource = "next" | "prototype";
 
 export type ImageAsset = {
   src: string;
+  mobileSrc?: string;
   alt: string;
   width: number;
   height: number;
@@ -104,28 +105,33 @@ function addOutboundOrderTracking(url: string, channel: ChannelKey): string {
   return trackedUrl.toString();
 }
 
-const configuredChannelLinks = {
-  ifood:
-    normalizeExternalUrl(
-      process.env.IFOOD_LINK ?? process.env.NEXT_PUBLIC_BUZZ_IFOOD_URL
-    ) ?? fallbackChannelLinks.ifood,
-  keeta:
-    normalizeExternalUrl(
-      process.env.KEETA_LINK ?? process.env.NEXT_PUBLIC_BUZZ_KEETA_URL
-    ) ?? fallbackChannelLinks.keeta,
-  "99food":
-    normalizeExternalUrl(
-      process.env["NINE_NINE_FOOD_LINK"] ??
-      process.env.NEXT_PUBLIC_BUZZ_99FOOD_URL
-    ) ?? fallbackChannelLinks["99food"],
-} satisfies Record<ChannelKey, string>;
+export function resolveChannelLinks(
+  env: Record<string, string | undefined> = process.env
+): Record<ChannelKey, string> {
+  const configuredChannelLinks = {
+    ifood:
+      normalizeExternalUrl(env.IFOOD_LINK) ??
+      normalizeExternalUrl(env.NEXT_PUBLIC_BUZZ_IFOOD_URL) ??
+      fallbackChannelLinks.ifood,
+    keeta:
+      normalizeExternalUrl(env.KEETA_LINK) ??
+      normalizeExternalUrl(env.NEXT_PUBLIC_BUZZ_KEETA_URL) ??
+      fallbackChannelLinks.keeta,
+    "99food":
+      normalizeExternalUrl(env["NINE_NINE_FOOD_LINK"]) ??
+      normalizeExternalUrl(env.NEXT_PUBLIC_BUZZ_99FOOD_URL) ??
+      fallbackChannelLinks["99food"],
+  } satisfies Record<ChannelKey, string>;
 
-const channelLinks = Object.fromEntries(
-  CHANNEL_KEYS.map((channel) => [
-    channel,
-    addOutboundOrderTracking(configuredChannelLinks[channel], channel),
-  ])
-) as Record<ChannelKey, string>;
+  return Object.fromEntries(
+    CHANNEL_KEYS.map((channel) => [
+      channel,
+      addOutboundOrderTracking(configuredChannelLinks[channel], channel),
+    ])
+  ) as Record<ChannelKey, string>;
+}
+
+const channelLinks = resolveChannelLinks();
 
 export const channels = [
   {
@@ -209,19 +215,19 @@ export const channels = [
     mobileLabel: "99",
     href: channelLinks["99food"],
     logo: {
-      src: `${ASSET_BASE_PATH}/99-food-logo.jpg`,
+      src: `${ASSET_BASE_PATH}/99-food-logo.svg`,
       alt: "99 Food",
       width: 54,
       height: 54,
     },
     buttonLogo: {
-      src: `${ASSET_BASE_PATH}/99-food-logo.jpg`,
+      src: `${ASSET_BASE_PATH}/99-food-logo.svg`,
       alt: "",
       width: 38,
       height: 38,
     },
     mobileLogo: {
-      src: `${ASSET_BASE_PATH}/99-food-logo.jpg`,
+      src: `${ASSET_BASE_PATH}/99-food-logo.svg`,
       alt: "",
       width: 34,
       height: 34,
@@ -235,47 +241,46 @@ export const channels = [
 
 export const heroActions = [channels[0], channels[1], channels[2]] as const;
 
-export const heroProofPoints = [
-  "Café da manhã e brunch",
-  STORE_ADDRESS_DISPLAY,
-  "Seg a sex, 7:30-17:00",
-] as const;
-
 export const HERO_SEO_TITLE =
   "Cafeteria no Brás para pedir agora" as const;
 export const HERO_SEO_DESCRIPTION =
   "Cafés quentes e gelados, croissants, doces, salgados e combos de café da manhã na Rua Xavantes, perto do Pari." as const;
 
 const carameloJamonImage = {
-  src: `${ASSET_BASE_PATH}/combos/caramelo_jamon.png`,
+  src: `${ASSET_BASE_PATH}/combos/caramelo_jamon.webp`,
+  mobileSrc: `${ASSET_BASE_PATH}/combos/caramelo_jamon-mobile.webp`,
   alt: "Café com leite, croissant jamon e sanduíche do Buzz Café",
   width: 1086,
   height: 1448,
 } as const satisfies ImageAsset;
 
 const manhaLeveImage = {
-  src: `${ASSET_BASE_PATH}/combos/manha_leve.png`,
+  src: `${ASSET_BASE_PATH}/combos/manha_leve.webp`,
+  mobileSrc: `${ASSET_BASE_PATH}/combos/manha_leve-mobile.webp`,
   alt: "Iced latte e yogurt com frutas do Buzz Café",
   width: 1086,
   height: 1448,
 } as const satisfies ImageAsset;
 
 const matchaCrunchImage = {
-  src: `${ASSET_BASE_PATH}/combos/matcha_crunch_single.png`,
+  src: `${ASSET_BASE_PATH}/combos/matcha_crunch_single.webp`,
+  mobileSrc: `${ASSET_BASE_PATH}/combos/matcha_crunch_single-mobile.webp`,
   alt: "Matcha latte e sanduíche crunch do Buzz Café",
   width: 1086,
   height: 1448,
 } as const satisfies ImageAsset;
 
 const matchaChocolateImage = {
-  src: `${ASSET_BASE_PATH}/combos/matcha_chocolate.png`,
+  src: `${ASSET_BASE_PATH}/combos/matcha_chocolate.webp`,
+  mobileSrc: `${ASSET_BASE_PATH}/combos/matcha_chocolate-mobile.webp`,
   alt: "Matcha gelado e croissant de chocolate do Buzz Café",
   width: 1086,
   height: 1448,
 } as const satisfies ImageAsset;
 
 const duplaGeladaImage = {
-  src: `${ASSET_BASE_PATH}/combos/dupla_gelada.png`,
+  src: `${ASSET_BASE_PATH}/combos/dupla_gelada.webp`,
+  mobileSrc: `${ASSET_BASE_PATH}/combos/dupla_gelada-mobile.webp`,
   alt: "Dois cafés gelados com caramelo do Buzz Café",
   width: 1024,
   height: 1536,
@@ -428,8 +433,8 @@ export const cafeJsonLd = {
   telephone: STORE_PHONE_E164,
   image: [
     `${SITE_ORIGIN}/pedir-assets/hero-desktop.webp`,
-    `${SITE_ORIGIN}/pedir-assets/combos/manha_leve.png`,
-    `${SITE_ORIGIN}/pedir-assets/combos/caramelo_jamon.png`,
+    `${SITE_ORIGIN}/pedir-assets/combos/manha_leve.webp`,
+    `${SITE_ORIGIN}/pedir-assets/combos/caramelo_jamon.webp`,
   ],
   logo: `${SITE_ORIGIN}/pedir-assets/brand-logo-header-transparent.webp`,
   address: {

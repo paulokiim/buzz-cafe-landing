@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -79,8 +80,13 @@ export function OrderTrackingProvider({
     };
   }, []);
 
+  const contextValue = useMemo(
+    () => ({ trackChannelClick }),
+    [trackChannelClick]
+  );
+
   return (
-    <OrderTrackingContext.Provider value={{ trackChannelClick }}>
+    <OrderTrackingContext.Provider value={contextValue}>
       {children}
       <div
         aria-live="polite"

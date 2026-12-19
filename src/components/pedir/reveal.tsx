@@ -11,6 +11,37 @@ type RevealProps = HTMLAttributes<HTMLElement> & {
   effect?: "fade-up" | "slide-left" | "scale-in";
 };
 
+type RevealCallback = (entry: IntersectionObserverEntry) => void;
+
+let sharedObserver: IntersectionObserver | null = null;
+let sharedCallbacks = new WeakMap<Element, RevealCallback>();
+
+function getSharedRevealObserver(): IntersectionObserver | null {
+  if (typeof IntersectionObserver === "undefined") {
+    return null;
+  }
+
+  if (!sharedObserver) {
+    sharedObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          sharedCallbacks.get(entry.target)?.(entry);
+        }
+      },
+      { rootMargin: "0px 0px -12% 0px", threshold: 0.16 }
+    );
+  }
+
+  return sharedObserver;
+}
+
+/** Drops the shared observer so a test that swaps the IntersectionObserver global starts clean. */
+export function resetRevealObserverForTests() {
+  sharedObserver?.disconnect();
+  sharedObserver = null;
+  sharedCallbacks = new WeakMap<Element, RevealCallback>();
+}
+
 export function Reveal({
   as = "div",
   children,
@@ -35,37 +66,61 @@ export function Reveal({
       typeof IntersectionObserver === "undefined" ||
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     ) {
-      const timer = window.setTimeout(() => setIsVisible(true), 0);
-
-      return () => window.clearTimeout(timer);
-    }
-
-    const rect = node.getBoundingClientRect();
-    const startsInView = rect.top < window.innerHeight * 0.88 && rect.bottom > 0;
-
-    setIsVisible(startsInView);
-    setIsReady(true);
-
-    if (startsInView) {
       return;
     }
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) {
-          setIsVisible(true);
-          observer.unobserve(node);
-        }
-      },
-      { rootMargin: "0px 0px -12% 0px", threshold: 0.16 }
-    );
-    const safetyTimer = window.setTimeout(() => setIsVisible(true), 2500);
+    // Already on screen: it stays visible at once instead of waiting for the observer's first callback.
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.88 && rect.bottom > 0) {
+      return;
+    }
+
+    const observer = getSharedRevealObserver();
+
+    if (!observer) {
+      return;
+    }
+
+    let settled = false;
+    let safetyTimer: number | undefined;
+
+    const revealNow = () => {
+      settled = true;
+      if (safetyTimer !== undefined) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = undefined;
+      }
+      sharedCallbacks.delete(node);
+      observer.unobserve(node);
+      setIsVisible(true);
+    };
+
+    sharedCallbacks.set(node, (entry) => {
+      if (settled) {
+        return;
+      }
+
+      if (entry.isIntersecting) {
+        revealNow();
+        return;
+      }
+
+      setIsVisible(false);
+      setIsReady(true);
+
+      if (safetyTimer === undefined) {
+        safetyTimer = window.setTimeout(revealNow, 2500);
+      }
+    });
 
     observer.observe(node);
 
     return () => {
-      window.clearTimeout(safetyTimer);
-      observer.disconnect();
+      if (safetyTimer !== undefined) {
+        window.clearTimeout(safetyTimer);
+      }
+      sharedCallbacks.delete(node);
+      observer.unobserve(node);
     };
   }, []);
 
@@ -90,10 +145,7 @@ export function Reveal({
   }
 
   return (
-    <div
-      {...sharedProps}
-      ref={ref as Ref<HTMLDivElement>}
-    >
+    <div {...sharedProps} ref={ref as Ref<HTMLDivElement>}>
       {children}
     </div>
   );

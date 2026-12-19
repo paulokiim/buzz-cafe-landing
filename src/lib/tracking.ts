@@ -6,21 +6,21 @@ import type {
 import { analyticsConfig } from "@/lib/analytics-config";
 
 export type TrackingDetails = {
-  destinationConfigured?: boolean;
-  source?: TrackingSource;
-  channel?: ChannelKey | "whatsapp";
+  destinationConfigured?: boolean | undefined;
+  source?: TrackingSource | undefined;
+  channel?: ChannelKey | "whatsapp" | undefined;
 };
 
 export type TrackingCampaignDetails = {
-  pagePath?: string;
-  pageUrl?: string;
-  referrer?: string;
-  utmCampaign?: string;
-  utmContent?: string;
-  utmMedium?: string;
-  utmRegion?: string;
-  utmSource?: string;
-  utmTerm?: string;
+  pagePath?: string | undefined;
+  pageUrl?: string | undefined;
+  referrer?: string | undefined;
+  utmCampaign?: string | undefined;
+  utmContent?: string | undefined;
+  utmMedium?: string | undefined;
+  utmRegion?: string | undefined;
+  utmSource?: string | undefined;
+  utmTerm?: string | undefined;
 };
 
 export type TrackingPayload = {
@@ -31,10 +31,12 @@ export type TrackingPayload = {
   TrackingCampaignDetails;
 
 export type RecordTrackingOptions = {
-  maxHistory?: number;
-  now?: Date;
-  storageKey?: string;
-  targetWindow?: TrackingWindow;
+  googleTagManagerId?: string | undefined;
+  maxHistory?: number | undefined;
+  now?: Date | undefined;
+  persist?: boolean | undefined;
+  storageKey?: string | undefined;
+  targetWindow?: TrackingWindow | undefined;
 };
 
 declare global {
@@ -103,14 +105,24 @@ export function recordTrackingEvent(
     new targetWindow.CustomEvent("buzz:tracking", { detail: eventPayload })
   );
 
-  persistTrackingEvent(targetWindow, eventPayload, {
-    maxHistory: options.maxHistory ?? DEFAULT_MAX_HISTORY,
-    storageKey: options.storageKey ?? DEFAULT_STORAGE_KEY,
-  });
+  if (options.persist) {
+    persistTrackingEvent(targetWindow, eventPayload, {
+      maxHistory: options.maxHistory ?? DEFAULT_MAX_HISTORY,
+      storageKey: options.storageKey ?? DEFAULT_STORAGE_KEY,
+    });
+  }
 
-  targetWindow.console.info("[Buzz Cafe tracking]", eventPayload);
-  sendToGoogleAnalytics(targetWindow, eventPayload);
-  sendToMetaPixel(targetWindow, eventPayload);
+  if (process.env.NODE_ENV !== "production") {
+    targetWindow.console.info("[Buzz Cafe tracking]", eventPayload);
+  }
+
+  const gtmId =
+    "googleTagManagerId" in options
+      ? options.googleTagManagerId
+      : analyticsConfig.googleTagManagerId;
+
+  sendToGoogleAnalytics(targetWindow, eventPayload, gtmId);
+  sendToMetaPixel(targetWindow, eventPayload, gtmId);
 
   return eventPayload;
 }
@@ -142,63 +154,73 @@ function getTrackingContext(
 
 function sendToGoogleAnalytics(
   targetWindow: TrackingWindow,
-  eventPayload: TrackingPayload
+  eventPayload: TrackingPayload,
+  googleTagManagerId?: string
 ) {
   if (
-    analyticsConfig.googleTagManagerId ||
+    googleTagManagerId ||
     !targetWindow.gtag ||
     eventPayload.event === "PageView"
   ) {
     return;
   }
 
-  targetWindow.gtag("event", toGoogleAnalyticsEventName(eventPayload), {
-    ...compactAnalyticsProperties({
-      channel: eventPayload.channel,
-      destination_configured: eventPayload.destinationConfigured,
-      event_category: "landing_engagement",
-      event_label: eventPayload.channel ?? eventPayload.event,
-      page_name: eventPayload.page,
-      page_path: eventPayload.pagePath,
-      referrer: eventPayload.referrer,
-      source: eventPayload.source,
-      utm_campaign: eventPayload.utmCampaign,
-      utm_content: eventPayload.utmContent,
-      utm_medium: eventPayload.utmMedium,
-      utm_region: eventPayload.utmRegion,
-      utm_source: eventPayload.utmSource,
-      utm_term: eventPayload.utmTerm,
-    }),
-  });
+  try {
+    targetWindow.gtag("event", toGoogleAnalyticsEventName(eventPayload), {
+      ...compactAnalyticsProperties({
+        channel: eventPayload.channel,
+        destination_configured: eventPayload.destinationConfigured,
+        event_category: "landing_engagement",
+        event_label: eventPayload.channel ?? eventPayload.event,
+        page_name: eventPayload.page,
+        page_path: eventPayload.pagePath,
+        referrer: eventPayload.referrer,
+        source: eventPayload.source,
+        utm_campaign: eventPayload.utmCampaign,
+        utm_content: eventPayload.utmContent,
+        utm_medium: eventPayload.utmMedium,
+        utm_region: eventPayload.utmRegion,
+        utm_source: eventPayload.utmSource,
+        utm_term: eventPayload.utmTerm,
+      }),
+    });
+  } catch {
+    // Tracking failures must never block order channel navigation.
+  }
 }
 
 function sendToMetaPixel(
   targetWindow: TrackingWindow,
-  eventPayload: TrackingPayload
+  eventPayload: TrackingPayload,
+  googleTagManagerId?: string
 ) {
   if (
-    analyticsConfig.googleTagManagerId ||
+    googleTagManagerId ||
     !targetWindow.fbq ||
     eventPayload.event === "PageView"
   ) {
     return;
   }
 
-  if (eventPayload.event === "Clique_WhatsApp") {
-    targetWindow.fbq("track", "Contact", {
-      channel: "whatsapp",
+  try {
+    if (eventPayload.event === "Clique_WhatsApp") {
+      targetWindow.fbq("track", "Contact", {
+        channel: "whatsapp",
+        page_name: eventPayload.page,
+        source: eventPayload.source,
+      });
+      return;
+    }
+
+    targetWindow.fbq("trackCustom", "OrderChannelClick", {
+      channel: eventPayload.channel,
+      destination_configured: eventPayload.destinationConfigured,
       page_name: eventPayload.page,
       source: eventPayload.source,
     });
-    return;
+  } catch {
+    // Tracking failures must never block order channel navigation.
   }
-
-  targetWindow.fbq("trackCustom", "OrderChannelClick", {
-    channel: eventPayload.channel,
-    destination_configured: eventPayload.destinationConfigured,
-    page_name: eventPayload.page,
-    source: eventPayload.source,
-  });
 }
 
 function compactAnalyticsProperties<
@@ -220,7 +242,7 @@ function toGoogleAnalyticsEventName(eventPayload: TrackingPayload) {
 function persistTrackingEvent(
   targetWindow: TrackingWindow,
   eventPayload: TrackingPayload,
-  options: Required<Pick<RecordTrackingOptions, "maxHistory" | "storageKey">>
+  options: { maxHistory: number; storageKey: string }
 ) {
   try {
     const rawHistory = targetWindow.localStorage.getItem(options.storageKey);
@@ -232,9 +254,11 @@ function persistTrackingEvent(
       JSON.stringify(history.slice(-options.maxHistory))
     );
   } catch (error) {
-    targetWindow.console.warn(
-      "[Buzz Cafe tracking] localStorage indisponível",
-      error
-    );
+    if (process.env.NODE_ENV !== "production") {
+      targetWindow.console.warn(
+        "[Buzz Cafe tracking] localStorage indisponível",
+        error
+      );
+    }
   }
 }
