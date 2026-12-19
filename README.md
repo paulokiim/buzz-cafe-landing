@@ -24,7 +24,7 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 a vitrine hospedada no Sites do PDV (`buzz-pdv`), normalizando `/loja/loja-inicial` e o
 domínio raiz `buzzcafe.com.br` com `308` e preservando parâmetros de campanha. As rotas de
 suporte `/loja-assets/<caminho>`, `/media/<caminho>` e `/menu/<caminho>` fazem proxy
-somente dos recursos públicos permitidos com cache de borda e revalidação `304`, sem
+somente dos recursos públicos permitidos, com o cache do próprio Sites e revalidação `304`, sem
 repassar cookies ou credenciais.
 
 A antiga rota de API pública permanece fechada com `404` e `Cache-Control: no-store`:
