@@ -24,8 +24,17 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 a vitrine hospedada no Sites do PDV (`buzz-pdv`), normalizando `/loja/loja-inicial` e o
 domínio raiz `buzzcafe.com.br` com `308` e preservando parâmetros de campanha. As rotas de
 suporte `/loja-assets/<caminho>`, `/media/<caminho>` e `/menu/<caminho>` fazem proxy
-somente dos recursos públicos permitidos, com o cache do próprio Sites e revalidação `304`, sem
-repassar cookies ou credenciais.
+somente dos recursos públicos permitidos, sem repassar cookies ou credenciais nem a query string.
+O tempo limite do PDV é de 30 s e uma falha dele responde `502` com `no-store`: nunca se serve uma
+página antiga. Cache dessas rotas:
+
+- bundles com hash (`/loja-assets/assets/…`): `immutable`;
+- arquivos sem hash (fotos de `/menu` e `/media`, `/loja-assets/…`): no máximo 5 minutos;
+- `304` e erros `5xx` do PDV são repassados como vieram;
+- arquivo ausente responde `404` com `no-store` (30 s em `/menu`);
+- os redirecionamentos `308` (domínio raiz e `/loja/loja-inicial`) são cacheáveis.
+
+O Worker não tem cache de borda próprio (o cache de borda da v12 foi retirado na #6).
 
 A antiga rota de API pública permanece fechada com `404` e `Cache-Control: no-store`:
 
