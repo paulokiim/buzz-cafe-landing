@@ -52,6 +52,19 @@ describe("public storefront routes", () => {
     ]);
   });
 
+  it("waits for a cold upstream that takes longer than 6 s to answer a storefront bundle", async () => {
+    vi.stubGlobal("fetch", vi.fn((request: Request) => new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => resolve(new Response("bundle", { headers: { "content-type": "text/javascript" } })), 7_000);
+      request.signal.addEventListener("abort", () => { clearTimeout(timer); reject(request.signal.reason); });
+    })));
+    const response = await getStoreAsset(
+      new Request("https://www.buzzcafe.com.br/loja-assets/assets/app-abc123.js"),
+      { params: Promise.resolve({ path: ["assets", "app-abc123.js"] }) },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("bundle");
+  }, 20_000);
+
   it("turns an upstream app-shell fallback into a missing product image", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>PDV shell</html>", { headers: { "content-type": "text/html" } })));
     const [media, menu] = await Promise.all([
