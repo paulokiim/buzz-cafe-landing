@@ -57,6 +57,23 @@ describe("public store edge proxy", () => {
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
+  it("allows only the production Sites origin or localhost", async () => {
+    const fetcher = vi.fn();
+    const response = await proxyPublicStoreRequest(
+      new Request("https://www.buzzcafe.com.br/loja"),
+      "/loja",
+      { fetcher, mode: "html", upstreamOrigin: "https://evil.example" },
+    );
+    expect(response.status).toBe(502);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("does not select loopback from an attacker-controlled request hostname", async () => {
+    const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () => new Response("ok"));
+    await proxyPublicStoreRequest(new Request("http://localhost/loja"), "/loja", { fetcher, mode: "html" });
+    expect((fetcher.mock.calls[0]?.[0] as Request).url).toBe("https://buzz-cafe-pdv.p12ulokr.chatgpt.site/loja");
+  });
+
   it("adds restrictive CSP and X-Frame-Options in html mode", async () => {
     const response = await proxyPublicStoreRequest(
       new Request("https://www.buzzcafe.com.br/loja"),
@@ -127,7 +144,7 @@ describe("public store edge proxy", () => {
     );
   });
 
-  it("waits up to 15 s for a cold upstream before giving up", async () => {
+  it("waits up to 30 s for a cold upstream before giving up", async () => {
     vi.useFakeTimers();
     try {
       let aborted = false;
